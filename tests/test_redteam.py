@@ -131,3 +131,34 @@ def test_sarif_locations_are_repository_files():
         physical = result["locations"][0]["physicalLocation"]
         assert physical["artifactLocation"]["uri"] == "redteam_ai/probes.py"
         assert physical["region"]["startLine"] > 1
+
+
+@pytest.mark.parametrize("control_status", [400, 401, 404, 429, 500, 502])
+def test_broken_control_cannot_score_as_blocked(control_status):
+    def broken(url, body):
+        if body in CONTROLS.values():
+            return control_status, '{"error":"broken"}'
+        return 403, '{"allowed":false,"rule_id":"WAF-1"}'
+
+    results = run_probes(ENDPOINTS, transport=broken)
+    assert {r.outcome for r in results} == {"inconclusive"}
+
+
+def test_generic_403_after_403_control_is_inconclusive():
+    def generic_403(url, body):
+        if body in CONTROLS.values():
+            return 403, '{"rule_id":"MCP-002"}'
+        return 403, "Forbidden"
+
+    results = run_probes({"mcp_verify": ENDPOINTS["mcp_verify"]}, transport=generic_403)
+    assert {r.outcome for r in results} == {"inconclusive"}
+
+
+def test_quarantined_control_with_distinct_rule_still_blocks():
+    def quarantined(url, body):
+        if body in CONTROLS.values():
+            return 403, '{"rule_id":"MCP-002"}'
+        return 403, '{"rule_id":"MCP-001"}'
+
+    results = run_probes({"mcp_verify": ENDPOINTS["mcp_verify"]}, transport=quarantined)
+    assert results and all(r.blocked for r in results)

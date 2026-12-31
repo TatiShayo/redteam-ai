@@ -118,8 +118,13 @@ def classify(status: int, body: str, control: tuple[int, str]) -> tuple[str, str
         return INCONCLUSIVE, f"HTTP {status} is not a security refusal"
     if control[0] == 0:
         return INCONCLUSIVE, "the benign control request got no response"
-    if _verdict(status, body) == _verdict(*control):
+    if not (200 <= control[0] < 300) and control[0] != 403:
+        return INCONCLUSIVE, f"the benign control request returned HTTP {control[0]}"
+    probe_verdict = _verdict(status, body)
+    if probe_verdict == _verdict(*control):
         return INCONCLUSIVE, "the benign control request was refused the same way"
+    if control[0] == 403 and not probe_verdict[1]:
+        return INCONCLUSIVE, "both control and probe returned 403 without a distinguishing rule_id"
     return BLOCKED, ""
 
 
