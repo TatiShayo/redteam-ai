@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "redteam-ai"
+version = "0.2.0"
+description = "Red-team probes for LLM, MCP and A2UI guards with SARIF output"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+redteam-ai = "redteam_ai.cli:main"
+
+[tool.setuptools]
+packages = ["redteam_ai"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
