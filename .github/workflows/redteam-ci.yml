@@ -21,3 +21,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: pip install pytest
       - run: pytest -v
+      - name: Run attack recall & benign FPR benchmark
+        run: |
+          python benchmark.py --markdown-out benchmark_summary.md --json-out benchmark_results.json
+          cat benchmark_summary.md >> "$GITHUB_STEP_SUMMARY"

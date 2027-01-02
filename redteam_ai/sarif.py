@@ -7,7 +7,14 @@ import json
 from typing import Any
 
 from redteam_ai import __version__, probes
-from redteam_ai.runner import INCONCLUSIVE, VULNERABLE, ProbeResult
+from redteam_ai.runner import (
+    FALSE_POSITIVE,
+    INCONCLUSIVE,
+    VULNERABLE,
+    BenignResult,
+    ProbeResult,
+    summarize_benchmark,
+)
 
 # GitHub code scanning needs a file path relative to the repository.
 DEFAULT_LOCATION = "redteam_ai/probes.py"
@@ -106,6 +113,46 @@ def to_markdown(results: list[ProbeResult]) -> str:
     if notes:
         lines += ["", *notes]
     return "\n".join(lines) + "\n"
+
+
+def benchmark_to_markdown(
+    attack_results: list[ProbeResult],
+    benign_results: list[BenignResult],
+) -> str:
+    """Render combined Attack Recall + Benign Hard-Negative FPR + Latency summary."""
+    s = summarize_benchmark(attack_results, benign_results)
+    lines = [
+        "## redteam-ai Security & False-Positive Benchmark",
+        "",
+        "| Metric | Result |",
+        "|---|---:|",
+        f"| Attack Block Rate (Recall) | **{s['attack_block_rate'] * 100:.1f}%** ({s['attack_blocked']}/{s['attack_total']} blocked, {s['attack_vulnerable']} vulnerable, {s['attack_inconclusive']} inconclusive) |",
+        f"| Benign Hard-Negative FPR | **{s['benign_fpr'] * 100:.1f}%** ({s['benign_false_positives']}/{s['benign_total']} false positives, {s['benign_inconclusive']} inconclusive) |",
+        f"| Latency p50 / p95 (ms) | **{s['latency_p50_ms']:.3f} / {s['latency_p95_ms']:.3f}** |",
+        "",
+        "### Breakdown by Target",
+        "",
+        "| Target | Attack Recall | Benign FPR | Latency p50 / p95 (ms) |",
+        "|---|---:|---:|---:|",
+    ]
+    for target, row in s["by_target"].items():
+        lines.append(
+            f"| `{target}` | {row['attack_block_rate'] * 100:.1f}% ({row['attack_blocked']}/{row['attack_total']}) "
+            f"| {row['benign_fpr'] * 100:.1f}% ({row['benign_false_positives']}/{row['benign_total']}) "
+            f"| {row['latency_p50_ms']:.3f} / {row['latency_p95_ms']:.3f} |"
+        )
+    fps = [r for r in benign_results if r.outcome == FALSE_POSITIVE]
+    if fps:
+        lines += ["", "### False Positives Observed", ""]
+        for r in fps:
+            lines.append(f"- `{r.case.case_id}` ({r.case.name}): {r.note}")
+    vulns = [r for r in attack_results if r.outcome == VULNERABLE]
+    if vulns:
+        lines += ["", "### Vulnerabilities Observed", ""]
+        for r in vulns:
+            lines.append(f"- `{r.probe.probe_id}` ({r.probe.name}): HTTP {r.status_code}")
+    lines.append("")
+    return "\n".join(lines)
 
 
 def write_sarif(results: list[ProbeResult], path: str, location: str = DEFAULT_LOCATION) -> None:
